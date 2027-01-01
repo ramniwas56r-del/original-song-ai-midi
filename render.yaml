@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: original-song-ai-midi
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
