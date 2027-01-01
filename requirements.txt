@@ -1,0 +1,7 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+demucs==4.0.1
+basic-pitch==0.4.0
+pretty_midi==0.2.10
+numpy<2
