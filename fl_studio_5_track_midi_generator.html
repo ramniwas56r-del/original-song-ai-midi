@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FL Studio 5-Track MIDI Generator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:18px;background:#34445f;color:#fff;font-family:Arial,sans-serif}
+.wrap{max-width:680px;margin:18px auto;padding:20px;background:#14161f;border:1px solid #2a2e42;border-radius:14px;box-shadow:0 10px 30px #0008}
+h2{text-align:center;color:#ff9800;margin:0 0 6px;font-size:22px} .sub{text-align:center;color:#aab0c2;font-size:13px;margin:0 0 18px}
+.panel{background:#1d202e;padding:14px;border-radius:10px;margin:0 0 14px}
+.upload{border:1.5px dashed #ff9800}.label{display:block;color:#b9c0d2;font-size:13px;margin:0 0 5px}
+input,select{width:100%;padding:10px;border:1px solid #353a52;border-radius:6px;background:#262a3d;color:#fff;font-size:14px}
+.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:10px;margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+button{width:100%;padding:14px;background:linear-gradient(90deg,#ff9800,#f44336);color:#fff;font-weight:bold;font-size:16px;border:0;border-radius:8px;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}.tracks{display:grid;grid-template-columns:1fr 1fr;gap:7px;color:#d4d9e8;font-size:13px}.tracks div:last-child{grid-column:span 2}
+#status{display:none;margin-top:14px;padding:12px;border-radius:8px;background:#232738;border-left:4px solid #38bdf8;font-size:13px;line-height:1.5}
+small{color:#aab0c2;line-height:1.5;display:block;margin-top:9px}
+@media(max-width:480px){.wrap{padding:14px}.grid,.grid2{grid-template-columns:1fr}h2{font-size:19px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h2>🎛️ FL Studio 5-Track MIDI Generator</h2>
+<p class="sub">एक MIDI फाइल में 5 अलग-अलग म्यूजिक ट्रैक्स</p>
+
+<div class="panel upload">
+<label class="label" style="color:#ffad32;font-weight:bold">1. गाने की ऑडियो फ़ाइल चुनें (MP3 / WAV)</label>
+<input type="file" id="audio" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/*">
+<small>बेहतर Melody पहचान के लिए साफ़ और कम इंस्ट्रूमेंट वाला ऑडियो इस्तेमाल करें।</small>
+</div>
+
+<div class="panel">
+<div style="color:#69cf78;font-weight:bold;margin-bottom:12px">2. MIDI सेटिंग्स</div>
+<div class="grid">
+<div><label class="label">गाने का नाम</label><input id="title" type="text" placeholder="Song_Name"></div>
+<div><label class="label">Tempo (BPM)</label><input id="bpm" type="number" min="50" max="220" value="100"></div>
+</div>
+<div class="grid2">
+<div><label class="label">Scale / Key</label>
+<select id="scale">
+<option value="0,0,2,3,5,7,8,10">C Minor</option>
+<option value="9,0,2,3,5,7,8,10">A Minor</option>
+<option value="2,0,2,3,5,7,8,10">D Minor</option>
+<option value="4,0,2,3,5,7,8,10">E Minor</option>
+<option value="6,0,2,3,5,7,8,10">F# Minor</option>
+<option value="8,0,2,3,5,7,8,10">G# Minor</option>
+<option value="0,0,2,4,5,7,9,11">C Major</option>
+<option value="7,0,2,4,5,7,9,11">G Major</option>
+</select></div>
+<div><label class="label">Beat Grid</label>
+<select id="quant"><option value=".25">1/4 Beat</option><option value=".5" selected>1/2 Beat</option><option value="1">1 Beat</option></select></div>
+</div>
+<div><label class="label">कितने समय का ऑडियो स्कैन करें?</label>
+<select id="duration"><option value="60">पहला 1 मिनट</option><option value="120" selected>2 मिनट</option><option value="300">पूरा गाना (अधिकतम 5 मिनट)</option></select></div>
+</div>
+
+<div class="panel">
+<div style="color:#38bdf8;font-weight:bold;margin-bottom:9px">🎹 MIDI में बनने वाले 5 ट्रैक</div>
+<div class="tracks">
+<div>✅ Track 1: Lead Melody (ऑडियो से)</div>
+<div>✅ Track 2: Strings / Pad Chords</div>
+<div>✅ Track 3: Sub Bass / Bassline</div>
+<div>✅ Track 4: Kick & Dholak Beat</div>
+<div>✅ Track 5: Hi-Hat & Ghungroo</div>
+</div>
+</div>
+<button id="generate">🚀 5-Track MIDI Generate & Download करें</button>
+<div id="status" role="status"></div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const status = (msg, color="#38bdf8") => {
+  $("status").style.display="block"; $("status").style.borderLeftColor=color; $("status").textContent=msg;
+};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+function vlq(n){
+  n=Math.max(0,Math.floor(n)); let out=[n&127];
+  while((n=Math.floor(n/128))>0) out.unshift((n&127)|128);
+  return out;
+}
+function ascii(s){return Array.from(new TextEncoder().encode(s));}
+function makeTrack(name, channel, events, program=null){
+  const data=[];
+  const nm=ascii(name);
+  data.push(0,0xff,3,...vlq(nm.length),...nm);
+  if(program!==null) data.push(0,0xc0|channel,program&127);
+  events.sort((a,b)=>a.t-b.t || a.order-b.order);
+  let last=0;
+  for(const e of events){
+    data.push(...vlq(e.t-last)); last=e.t;
+    if(e.kind==="on") data.push(0x90|channel,e.note&127,e.vel||90);
+    else if(e.kind==="off") data.push(0x80|channel,e.note&127,0);
+    else data.push(0x90|channel,e.note&127,e.vel||80);
+  }
+  data.push(0,0xff,0x2f,0);
+  return [0x4d,0x54,0x72,0x6b,(data.length>>>24)&255,(data.length>>>16)&255,(data.length>>>8)&255,data.length&255,...data];
+}
+function note(events,start,dur,pitch,vel=85){
+  pitch=clamp(Math.round(pitch),0,127); start=Math.max(0,Math.round(start)); dur=Math.max(1,Math.round(dur));
+  events.push({t:start,kind:"on",note:pitch,vel,order:1},{t:start+dur,kind:"off",note:pitch,order:0});
+}
+function makeMidi(tracks,bpm,title){
+  const ppq=480, tempo=Math.round(60000000/bpm);
+  const header=[0x4d,0x54,0x68,0x64,0,0,0,6,0,1,0,tracks.length,(ppq>>8)&255,ppq&255];
+  const meta=[0,0xff,3,...vlq(ascii(title).length),...ascii(title),0,0xff,0x51,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255,0,0xff,0x2f,0];
+  const tr=[0x4d,0x54,0x72,0x6b,(meta.length>>>24)&255,(meta.length>>>16)&255,(meta.length>>>8)&255,meta.length&255,...meta];
+  return new Uint8Array([...header,...tr,...tracks.flat()]);
+}
+function pitchAt(samples, sr, center, size){
+  const start=Math.max(0,Math.min(samples.length-size,center-Math.floor(size/2)));
+  if(start<0 || start+size>=samples.length) return null;
+  // Downsample the analysis window to reduce CPU cost.
+  const step=2, x=[];
+  let mean=0;
+  for(let i=0;i<size;i+=step){const v=samples[start+i];x.push(v);mean+=v;}
+  mean/=x.length;
+  let energy=0; for(let i=0;i<x.length;i++){x[i]-=mean;energy+=x[i]*x[i];}
+  if(energy/x.length<0.000012) return null;
+  const rate=sr/step, minLag=Math.floor(rate/1000), maxLag=Math.min(Math.floor(rate/75),x.length-2);
+  let bestLag=-1,best=-1;
+  for(let lag=minLag;lag<=maxLag;lag++){
+    let corr=0,a=0,b=0;
+    for(let i=0;i<x.length-lag;i++){const p=x[i],q=x[i+lag];corr+=p*q;a+=p*p;b+=q*q;}
+    const score=corr/Math.sqrt((a*b)||1);
+    if(score>best){best=score;bestLag=lag;}
+  }
+  if(best<0.62 || bestLag<1) return null;
+  const hz=rate/bestLag;
+  if(hz<75 || hz>1000) return null;
+  return Math.round(69+12*Math.log2(hz/440));
+}
+function snapToScale(midi,root,intervals){
+  let best=midi,dist=999;
+  for(let n=midi-12;n<=midi+12;n++){
+    let pc=((n-root)%12+12)%12;
+    if(intervals.includes(pc) && Math.abs(n-midi)<dist){best=n;dist=Math.abs(n-midi);}
+  }
+  return best;
+}
+function buildTracks(pitches,bpm,stepBeats,root,intervals,totalBeats){
+  const ppq=480, stepTicks=Math.max(30,Math.round(ppq*stepBeats));
+  const melody=[],pads=[],bass=[],kick=[],hat=[];
+  // Smooth adjacent pitch estimates into one note per quantized cell.
+  const cells=new Map();
+  pitches.forEach(p=>{if(p.note!==null){const cell=Math.round(p.time*bpm/60/stepBeats);cells.set(cell,(cells.get(cell)||[]).concat(p.note));}});
+  const keys=[...cells.keys()].sort((a,b)=>a-b);
+  for(const c of keys){
+    const vals=cells.get(c).sort((a,b)=>a-b), med=vals[Math.floor(vals.length/2)];
+    note(melody,c*stepTicks,Math.max(60,stepTicks),snapToScale(med,root,intervals),82);
+  }
+  // Simple diatonic triads, one chord every 2 bars.
+  const scaleNotes=intervals.slice().sort((a,b)=>a-b);
+  const degreePitch=d=>root+48+scaleNotes[d%7]+Math.floor(d/7)*12;
+  const chordDegrees=[0,5,3,4];
+  const barTicks=ppq*4, bars=Math.ceil(totalBeats/4);
+  for(let bar=0;bar<bars;bar++){
+    const deg=chordDegrees[Math.floor(bar/2)%chordDegrees.length];
+    const base=degreePitch(deg);
+    const chord=[base,degreePitch(deg+2),degreePitch(deg+4)];
+    chord.forEach(p=>note(pads,bar*barTicks,barTicks*2,p,54));
+    note(bass,bar*barTicks,barTicks*2,root+24+scaleNotes[deg%7],92);
+    for(let beat=0;beat<4;beat++){
+      const t=bar*barTicks+beat*ppq;
+      // GM drum channel 10 (zero-based channel 9)
+      note(kick,t,90,beat===0||beat===2?36:38,beat===0?105:72);
+      note(hat,t+ppq/2,70,beat%2?46:42,55);
+      if(beat===1||beat===3) note(kick,t+ppq/2,70,38,68);
+      note(hat,t+ppq/4,55, tambourineNote(),42);
+    }
+  }
+  function tambourineNote(){return 54;} // Tambourine / light jingle
+  return [
+    makeTrack("Lead Melody - Audio Pitch",0,melody,80),
+    makeTrack("Strings - Pad Chords",1,pads,48),
+    makeTrack("Sub Bass",2,bass,38),
+    makeTrack("Kick and Dholak",9,kick,null),
+    makeTrack("Hi Hat and Ghungroo",9,hat,null)
+  ];
+}
+$("generate").addEventListener("click",async()=>{
+  const btn=$("generate"), file=$("audio").files[0];
+  if(!file){status("पहले MP3 या WAV फाइल चुनें।","#ff9800");return;}
+  const bpm=clamp(parseInt($("bpm").value,10)||100,50,220);
+  const step=parseFloat($("quant").value)||0.5;
+  const maxSec=parseInt($("duration").value,10)||120;
+  const [root,...intervals]=$("scale").value.split(",").map(Number);
+  const title=($("title").value.trim()||file.name.replace(/\.[^.]+$/,"")).replace(/[^\w-]+/g,"_").slice(0,80);
+  btn.disabled=true; btn.textContent="⏳ ऑडियो स्कैन हो रहा है...";
+  try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass) throw new Error("इस ब्राउज़र में Web Audio API उपलब्ध नहीं है। Chrome में खोलकर देखें।");
+    const ctx=new AudioContextClass();
+    const buffer=await ctx.decodeAudioData(await file.arrayBuffer());
+    const sr=buffer.sampleRate, length=Math.min(buffer.length,Math.floor(sr*maxSec));
+    const mono=new Float32Array(length);
+    for(let ch=0;ch<buffer.numberOfChannels;ch++){
+      const d=buffer.getChannelData(ch);
+      for(let i=0;i<length;i++) mono[i]+=d[i]/buffer.numberOfChannels;
+    }
+    status("ऑडियो से Melody के नोट पहचाने जा रहे हैं...");
+    const frame=Math.min(8192,Math.max(2048,Math.floor(sr*0.18)));
+    const hop=Math.floor(sr*0.10), detected=[];
+    for(let pos=0;pos+frame<length;pos+=hop){
+      detected.push({time:pos/sr,note:pitchAt(mono,sr,pos+Math.floor(frame/2),frame)});
+    }
+    const valid=detected.filter(x=>x.note!==null).length;
+    if(valid<5) throw new Error("ऑडियो से पर्याप्त सुर नहीं मिल पाए। साफ़ आवाज़ या अकेली Vocal वाली फाइल आज़माएँ।");
+    const totalBeats=Math.max(4,Math.ceil((length/sr)*bpm/60));
+    const tracks=buildTracks(detected,bpm,step,root,intervals,totalBeats);
+    const midi=makeMidi(tracks,bpm,title);
+    const blob=new Blob([midi],{type:"audio/midi"});
+    const url=URL.createObjectURL(blob), a=document.createElement("a");
+    a.href=url; a.download=title+"_5_Track.mid"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    status("✅ MIDI फाइल तैयार है और डाउनलोड शुरू हो गया। पहचाने गए Melody frames: "+valid+"। इसे FL Studio में खोलें।","#4caf50");
+    await ctx.close();
+  }catch(err){
+    status("❌ Generate नहीं हो पाया: "+(err.message||err)+" कृपया दूसरी MP3/WAV फाइल या छोटा ऑडियो आज़माएँ।","#f44336");
+  }finally{
+    btn.disabled=false; btn.textContent="🚀 5-Track MIDI Generate & Download करें";
+  }
+});
+})();
+</script>
+</body>
+</html>
