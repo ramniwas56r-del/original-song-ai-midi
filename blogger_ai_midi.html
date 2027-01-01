@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Original Song AI MIDI Studio</title>
+<style>
+#osm{max-width:760px;margin:16px auto;padding:16px;background:#151824;color:#f4f6fb;border:1px solid #343b53;border-radius:15px;font:14px Arial,sans-serif;box-shadow:0 10px 30px #0005}
+#osm *{box-sizing:border-box}#osm h2{text-align:center;color:#ffad35;margin:4px 0 6px;font-size:21px}#osm .intro{text-align:center;color:#aeb7ca;font-size:12px;margin-bottom:16px}
+#osm .panel{background:#202537;padding:13px;border-radius:10px;margin:11px 0}#osm .head{font-weight:bold;color:#74d99a;margin-bottom:10px}
+#osm label{display:block;color:#d2d8e6;margin:7px 0;font-size:13px}#osm input[type=text],#osm input[type=number],#osm input[type=url],#osm select{width:100%;padding:10px;border-radius:7px;border:1px solid #46506c;background:#2b3249;color:white}
+#osm input[type=file]{max-width:100%;color:#eee}#osm .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#osm .inst{display:grid;grid-template-columns:1fr 1fr;gap:7px}#osm .inst label,#osm .choice{display:flex;align-items:center;gap:8px;background:#2b3249;border-radius:7px;padding:9px;margin:0}
+#osm input[type=checkbox]{accent-color:#ff9e22;width:17px;height:17px;flex:none}
+#osm .hint{font-size:12px;color:#adb7cb;line-height:1.5;margin-top:8px}
+#osm .btnrow{display:flex;gap:8px;margin-top:9px}#osm button{border:0;border-radius:8px;padding:11px;font-weight:bold;cursor:pointer}#osm .minor{background:#46516d;color:#fff;flex:1}
+#osm #osm-go{width:100%;margin-top:12px;padding:15px;background:linear-gradient(90deg,#ff9800,#e84b42);color:#fff;font-size:16px}
+#osm #osm-status{display:none;margin-top:12px;background:#293149;border-left:4px solid #38bdf8;padding:12px;border-radius:7px;line-height:1.55;overflow-wrap:anywhere}
+@media(max-width:480px){#osm .grid,#osm .inst{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="osm">
+<h2>🎛️ Original Song AI MIDI Studio</h2>
+<div class="intro">AI Vocal • AI Audio-to-MIDI • Multi-track MIDI • FL Studio</div>
+
+<div class="panel">
+<div class="head" style="color:#ffad35">1. AI Backend Server URL</div>
+<label for="osm-api">आपके deployed AI server का URL</label>
+<input id="osm-api" type="url" placeholder="https://your-ai-server.example.com">
+<div class="hint">यह URL Python AI backend deploy करने के बाद मिलेगा। अभी URL खाली रहने पर Generate नहीं होगा।</div>
+</div>
+
+<div class="panel">
+<div class="head" style="color:#ffad35">2. Original Audio</div>
+<label for="osm-file">Original MP3 / WAV चुनें</label>
+<input id="osm-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav">
+<div class="hint">ऑडियो फाइल अपलोड करें, MIDI फाइल नहीं। लंबी फाइल प्रोसेस होने में समय और सर्वर संसाधन ले सकती है।</div>
+</div>
+
+<div class="panel">
+<div class="head">3. क्या निकालना है?</div>
+<label class="choice"><input type="checkbox" id="osm-vocal" checked> 🎤 Vocal Melody — अलग की गई singer stem से MIDI</label>
+<label class="choice"><input type="checkbox" id="osm-music" checked> 🎹 Music stems — अलग किए गए accompaniment stems से MIDI</label>
+<div class="hint">AI पहले Vocal, Drums, Bass और Other stems अलग करता है। हर मूल instrument (जैसे piano बनाम guitar) को हमेशा सही-सही अलग पहचानना संभव नहीं होता।</div>
+</div>
+
+<div class="panel">
+<div class="head">4. Song Settings</div>
+<div class="grid">
+<div><label for="osm-title">गाने का नाम</label><input id="osm-title" type="text" placeholder="Song_Name"></div>
+<div><label for="osm-bpm">MIDI Tempo (BPM)</label><input id="osm-bpm" type="number" min="40" max="240" value="100"></div>
+<div><label for="osm-duration">अधिकतम अवधि</label><select id="osm-duration"><option value="60">पहला 1 मिनट</option><option value="120" selected>पहले 2 मिनट</option><option value="300">पहले 5 मिनट</option></select></div>
+</div>
+</div>
+
+<div class="panel">
+<div class="head">5. इंस्ट्रूमेंट ट्रैक चुनें</div>
+<div class="inst" id="osm-instruments">
+<label><input type="checkbox" value="Piano" data-program="0" data-stem="other" checked> Piano (Other stem)</label>
+<label><input type="checkbox" value="Strings / Pad" data-program="48" data-stem="other"> Strings / Pad (Other)</label>
+<label><input type="checkbox" value="Violin" data-program="40" data-stem="other"> Violin (Other)</label>
+<label><input type="checkbox" value="Flute" data-program="73" data-stem="other"> Flute (Other)</label>
+<label><input type="checkbox" value="Guitar" data-program="24" data-stem="other"> Guitar (Other)</label>
+<label><input type="checkbox" value="Bass" data-program="33" data-stem="bass" checked> Bass</label>
+<label><input type="checkbox" value="Drums" data-program="-2" data-stem="drums" checked> Drum / Percussion</label>
+<label><input type="checkbox" value="Harmonium" data-program="20" data-stem="other"> Harmonium (Other)</label>
+<label><input type="checkbox" value="Banjo" data-program="105" data-stem="other"> Banjo (Other)</label>
+</div>
+<div class="hint">ध्यान दें: Piano, Guitar, Violin आदि को “Other” stem से MIDI में बदला जाएगा। ये अलग-अलग instrument isolation नहीं हैं; एक ही Other stem को चुने हुए GM sounds में map किया जा सकता है। Drums का MIDI अनुमानित है।</div>
+<div class="btnrow"><button type="button" class="minor" id="osm-all">सभी चुनें</button><button type="button" class="minor" id="osm-none">सभी हटाएँ</button></div>
+</div>
+
+<button id="osm-go" type="button">🚀 AI से MIDI Generate & Download</button>
+<div id="osm-status" role="status" aria-live="polite"></div>
+<div class="hint"><b>जरूरी:</b> यह Blogger पेज सिर्फ front-end है। AI प्रोसेसिंग आपके अलग Python server पर होगी। इस पैकेज में backend का शुरुआती कोड है; इसे deploy करके उसका URL ऊपर डालना होगा। परिणाम original audio की AI transcription होगी, 100% हूबहू या हर instrument की गारंटी नहीं।</div>
+</div>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const say=(msg,color="#38bdf8")=>{let e=$("osm-status");e.style.display="block";e.style.borderLeftColor=color;e.textContent=msg};
+const chosen=()=>[...document.querySelectorAll("#osm-instruments input:checked")];
+$("osm-all").onclick=()=>document.querySelectorAll("#osm-instruments input").forEach(x=>x.checked=true);
+$("osm-none").onclick=()=>document.querySelectorAll("#osm-instruments input").forEach(x=>x.checked=false);
+$("osm-go").onclick=async()=>{
+ const file=$("osm-file").files[0],api=$("osm-api").value.trim().replace(/\/+$/,"");
+ const vocal=$("osm-vocal").checked,music=$("osm-music").checked,inst=chosen();
+ if(!api){say("पहले AI backend deploy करें और उसका Server URL यहाँ डालें।","#ff9800");return}
+ if(!/^https?:\/\//i.test(api)){say("सही https:// या http:// Server URL डालें।","#f44336");return}
+ if(!file){say("पहले MP3 या WAV चुनें।","#ff9800");return}
+ if(!/\.(mp3|wav)$/i.test(file.name)){say("केवल MP3 या WAV फाइल चुनें।","#f44336");return}
+ if(!vocal&&!music){say("Vocal या Music में से कम से कम एक चुनें।","#ff9800");return}
+ if(music&&!inst.length){say("कम से कम एक instrument चुनें।","#ff9800");return}
+ const btn=$("osm-go");btn.disabled=true;btn.textContent="⏳ AI processing चल रही है...";
+ try{
+   const fd=new FormData();
+   fd.append("file",file);
+   fd.append("vocal",String(vocal));
+   fd.append("music",String(music));
+   fd.append("instruments",JSON.stringify(inst.map(x=>({name:x.value,program:Number(x.dataset.program),stem:x.dataset.stem}))));
+   fd.append("bpm",String(Math.max(40,Math.min(240,Number($("osm-bpm").value)||100))));
+   fd.append("duration",String(Number($("osm-duration").value)||120));
+   fd.append("title",$("osm-title").value.trim()||file.name.replace(/\.[^.]+$/,""));
+   say("गाना server पर भेजा जा रहा है। AI separation और transcription में कुछ मिनट लग सकते हैं...");
+   const response=await fetch(api+"/api/transcribe",{method:"POST",body:fd});
+   if(!response.ok){let msg="Server error "+response.status;try{const j=await response.json();msg=j.detail||j.error||msg}catch(e){}throw Error(msg)}
+   const blob=await response.blob();
+   if(blob.size<100)throw Error("Server ने खाली या बहुत छोटी MIDI फाइल लौटाई।");
+   const url=URL.createObjectURL(blob),a=document.createElement("a");
+   a.href=url;a.download=($("osm-title").value.trim()||file.name.replace(/\.[^.]+$/,""))+"_AI_MIDI.mid";
+   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   say("AI MIDI तैयार है और डाउनलोड शुरू हो गया। FL Studio में MIDI import करके हर track जाँचें।","#4caf50");
+ }catch(err){say("AI प्रक्रिया पूरी नहीं हुई: "+(err.message||err)+" | Server URL, CORS और backend logs जाँचें।","#f44336")}
+ finally{btn.disabled=false;btn.textContent="🚀 AI से MIDI Generate & Download"}
+};
+})();
+</script>
+</body></html>
